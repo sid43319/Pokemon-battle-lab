@@ -18,12 +18,40 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     )
 endif()
 
-add_library(engine STATIC src/engine/engine.cpp)
+
+include(FetchContent)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+
+FetchContent_Declare(json
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+)
+FetchContent_MakeAvailable(json)
+
+FetchContent_Declare(httplib
+    URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.68.0.tar.gz
+)
+FetchContent_MakeAvailable(httplib)
+
+
+add_library(engine STATIC src/engine/engine.cpp src/engine/battle_factory.cpp)
 target_include_directories(engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(engine PRIVATE project_options)
 
+add_library(battle_api src/api/serialization.cpp)
+target_link_libraries(battle_api
+    PUBLIC engine nlohmann_json::nlohmann_json
+    PRIVATE project_options
+)
+
 add_executable(battle_cli src/cli/main.cpp)
-target_link_libraries(battle_cli PRIVATE engine project_options)
+target_link_libraries(battle_cli PRIVATE engine battle_api project_options)
+
+add_executable(battle_server src/server/main.cpp)
+target_link_libraries(battle_server
+    PRIVATE battle_api httplib::httplib project_options
+)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -42,4 +70,12 @@ if(BUILD_TESTING)
 
     include(GoogleTest)
     gtest_discover_tests(engine_tests)
+
+    add_executable(serialization_tests tests/serialization_test.cpp)
+
+    target_link_libraries(serialization_tests
+        PRIVATE battle_api project_options GTest::gtest_main
+    )
+
+    gtest_discover_tests(serialization_tests)
 endif()

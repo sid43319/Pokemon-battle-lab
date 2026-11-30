@@ -549,4 +549,71 @@ TEST(Battle, MoveCategorySelectsPhysicalOrSpecialStats) {
     EXPECT_EQ(calculateDamage(attacker, defender, physical), 30);
 }
 
+TEST(Battle, BattleReplayTest) {
+    // Give both Pokemon enough health for randomness to matter across turns.
+    Pokemon first;
+    first.name = "Charmander";
+    first.type = Type::Fire;
+    first.maxHp = first.currentHp = 200;
+    first.attack = first.defense = 20;
+    first.specialAttack = first.specialDefense = 20;
+    first.speed = 30;
+    first.moves = {
+        {"Scratch", 20},
+        {"Flamethrower", 25, 70, MoveCategory::Special, 0, Type::Fire}
+    };
+    Pokemon second = first;
+    second.name = "Squirtle";
+    second.type = Type::Water;
+    second.moves = {
+        {"Tackle", 20},
+        {"Water Gun", 15, 70, MoveCategory::Special, 0, Type::Water},
+        {"Quick Strike", 10, 100, MoveCategory::Physical, 1}
+    };
+
+    BattleState battle1{first, second};
+    BattleState battle2{first, second};
+    battle1.rng.seed(42);
+    battle2.rng.seed(42);
+    int turnsPlayed = 0;
+
+    // Alternate the player's moves; let each battle choose its own opponent move.
+    for (int turn = 0; turn < 100 && !battle1.isOver(); ++turn) {
+        SCOPED_TRACE(turn);
+        ASSERT_FALSE(battle2.isOver());
+        const Action player{turn % 2};
+        const int opponent1 = chooseRandomMove(battle1.second, battle1.rng);
+        const int opponent2 = chooseRandomMove(battle2.second, battle2.rng);
+        ASSERT_EQ(opponent1, opponent2);
+
+        const auto result1 = resolveTurn(battle1, player, Action{opponent1});
+        const auto result2 = resolveTurn(battle2, player, Action{opponent2});
+        ASSERT_EQ(result1.status, TurnStatus::Resolved);
+        ASSERT_EQ(result2.status, result1.status);
+        ASSERT_EQ(result1.attacks.size(), result2.attacks.size());
+        for (std::size_t attack = 0; attack < result1.attacks.size(); ++attack) {
+            const auto& a = result1.attacks[attack];
+            const auto& b = result2.attacks[attack];
+            EXPECT_EQ(a.attackerName, b.attackerName);
+            EXPECT_EQ(a.moveName, b.moveName);
+            EXPECT_EQ(a.damage, b.damage);
+            EXPECT_EQ(a.hit, b.hit);
+        }
+
+        ++turnsPlayed;
+        EXPECT_EQ(battle1.first.currentHp, battle2.first.currentHp);
+        EXPECT_EQ(battle1.second.currentHp, battle2.second.currentHp);
+        EXPECT_EQ(battle1.turnNumber, turnsPlayed + 1);
+        EXPECT_EQ(battle1.turnNumber, battle2.turnNumber);
+        EXPECT_TRUE(battle1.rng == battle2.rng);
+        EXPECT_EQ(battle1.isOver(), battle2.isOver());
+    }
+
+    ASSERT_GT(turnsPlayed, 1);
+    ASSERT_TRUE(battle1.isOver()) << "Battle did not finish within 100 turns";
+    ASSERT_TRUE(battle2.isOver());
+    EXPECT_NE(battle1.first.isFainted(), battle1.second.isFainted());
+    EXPECT_EQ(battle1.first.isFainted(), battle2.first.isFainted());
+    EXPECT_EQ(battle1.second.isFainted(), battle2.second.isFainted());
+}
 

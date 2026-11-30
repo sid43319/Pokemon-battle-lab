@@ -2,7 +2,10 @@
 #include <engine/pokemon.hpp>
 #include <engine/battle.hpp>
 #include <engine/battle_state.hpp>
+#include <api/serialization.hpp>
+#include <engine/battle_factory.hpp>
 #include <limits>
+
 
 
 int chooseMove(const Pokemon& pokemon) {
@@ -42,31 +45,11 @@ int chooseMove(const Pokemon& pokemon) {
 
 
 int main() {
-    struct Pokemon charmander;
-    charmander.type = Type::Fire;
-    charmander.attack = 20;
-    charmander.currentHp = 50;
-    charmander.defense = 20;
-    charmander.specialAttack = 25;
-    charmander.specialDefense = 30;
-    charmander.maxHp = 50;
-    charmander.moves = {{"Flamethrower", 30, 100, MoveCategory::Special, 0, Type::Fire}, {"Scratch", 20, 100, MoveCategory::Physical}};
-    charmander.name = "Charmander";
-    charmander.speed = 30;
 
-    struct Pokemon squirtle;
-    squirtle.type = Type::Water;
-    squirtle.attack = 25;
-    squirtle.currentHp = 50;
-    squirtle.defense = 15;
-    squirtle.specialAttack = 30;
-    squirtle.specialDefense = 30;
-    squirtle.maxHp = 50;
-    squirtle.moves = {{"Water Gun", 35, 95, MoveCategory::Special, 0, Type::Water}, {"Tackle", 20}, {"Quick Strike", 15, 100, MoveCategory::Physical, 1}};
-    squirtle.name = "Squirtle";
-    squirtle.speed = 20;
 
-    BattleState battle{charmander, squirtle};
+    BattleState battle = createDemoBattle();
+    std::cout << battleToJson(battle).dump(2) << '\n';
+
 
     while (!battle.isOver()) {
         std::cout << "Turn Count: " << battle.turnNumber << std::endl;
@@ -90,6 +73,10 @@ int main() {
         Action opponent{opponentMoveIndex};
 
         TurnResult result = resolveTurn(battle, user, opponent);
+        nlohmann::json response;
+        response["battle"] = battleToJson(battle);
+        response["turn"] = turnResultToJson(result);
+        std::cout << response.dump(2) << '\n';
 
         if(result.status != TurnStatus::Resolved) {
             std::cout << "Turn cannot be completed, invalid turn status. Terminating battle." << std::endl;
